@@ -86,9 +86,11 @@ Start here if you are reviewing the research rather than the code.
 
 ## The tools this produced
 
-Meant to outlive the thesis. None of them needs an API key, costs anything, or
-sends records off the machine; only `airs analyst` and `airs manifest propose
---model` call a model, and only a local one you name. They are one command,
+Meant to outlive the thesis. None of them needs an API key. `airs probe`, `airs
+gate` and `airs sources` call no model; `airs manifest propose --model` calls only
+a local one you name. `airs analyst`, and the console's Ask page, call the model you
+choose: a local one (free, records stay on the machine) or a hosted one (records go
+to that provider, spend capped before every call). They are one command,
 `airs`, from one install — `pip install .` from this repository for now; it is
 not yet on PyPI. From a clone, run `make web` first to build the web console
 into the package (Node is needed for that, once).

@@ -146,7 +146,9 @@ the failures (0.690) — F-B1 on real data (`live_case_study_findings.md`).
 
 | Commit | What |
 |---|---|
-| (24 Sep) | The freshness target per source |
+| (7 Oct) | Messages corrected: `airs serve`'s banner, `airs --help` and the README said no model is called and nothing leaves the machine — untrue since A5 (hosted answerers); they now say which commands call a model and where records go |
+| `583a2b2` | Handoff refreshed for a new session |
+| `4340b2e` | The freshness target per source |
 | `f228454` | A11: the live case study — recording, runs, Fig 4.11, findings |
 | `0a5a3a8` | A10: live sources — SQLite, DuckDB and HTTP |
 | `74eaec3` | Docs: the `/api/ask` local-model checkpoint met, README commands, file guide |

@@ -132,7 +132,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"AIRS console at {url}   (Ctrl+C to stop)")
     if loopback:
-        print("Listening on this machine only. No model is called and nothing is sent anywhere.")
+        print("Listening on this machine only. Records reach a model only when you pick one on "
+              "the Ask page:\na local model keeps them here; a hosted one sends them to its "
+              "provider.")
     if declared is not None:
         print(f"Validated {len(declared)} data sources from {args.sources} "
               f"(`airs sources list` shows them).")

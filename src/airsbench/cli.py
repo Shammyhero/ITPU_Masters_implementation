@@ -66,9 +66,11 @@ def usage() -> str:
     lines += [
         "",
         "Run 'airs <command> --help' for its options.",
-        "No command needs an API key or sends data off this machine. Only `airs analyst` and",
-        "`airs manifest propose --model` call a model, and only a local one (ollama/<name>)",
-        "when you ask them to.",
+        "No command needs an API key. `probe`, `gate` and `sources` call no model;",
+        "`manifest propose --model` calls only a local one (ollama/<name>). `analyst`, and",
+        "the console's Ask page, call the model you choose: a local one keeps records on this",
+        "machine, a hosted one (openai/, anthropic/, gemini/) sends them to that provider",
+        "with spend capped before every call. An http source is read from its declared url.",
     ]
     return "\n".join(lines)
 
