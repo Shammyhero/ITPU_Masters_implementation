@@ -224,6 +224,7 @@ costs **nothing** — no API key required:
 ```bash
 python -m airsbench.analysis.flip_partition
 python -m airsbench.analysis.airs_calibration
+python -m airsbench.analysis.airs_baselines                   # AIRS vs simple baselines + live sign test
 python -m airsbench.gate.replay --task retrieval --sweep dimension
 python -m airsbench.gate.replay --task retrieval --attribution
 python -m airsbench.gate.replay --task retrieval --refetch     # refuse vs re-read

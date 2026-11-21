@@ -88,7 +88,7 @@ in handoff 2 §1 are optional.
 | RQ1 | Degradation monotone in data age; threshold 5.05 s. Retrieval = *exposure* × *conditional rate*. | `freshness_sweep_findings.md`, Fig 4.1 |
 | RQ2 | Rank on **residual** impairment (retrieval): drift −0.173 > stripping −0.128 > freshness −0.003 ≈ latency 0. | `flip_partition_findings.md`; Fig 4.2 |
 | RQ3 | Silent failure driven by drift + stripping (retrieval), freshness (classification); abstention by stripping only. Every published significant coefficient survives the F-C7 calibration. | `statistical_analysis_findings.md`, `power_findings.md` |
-| RQ4 | AIRS ranks held-out pipelines ρ −0.748 / −0.882. **Agent confidence AUC 0.501 on retrieval**; AIRS 0.580, DeLong p<0.0001. | `airs_calibration_findings.md`; Figs 4.3, 4.4 |
+| RQ4 | AIRS ranks held-out pipelines ρ −0.748 / −0.882. **Agent confidence AUC 0.501 on retrieval**; AIRS 0.580, DeLong p<0.0001. Against baselines on the same held-out runs (`analysis/airs_baselines.py`): equal weights −0.624 / **−0.941**, record age −0.402 / −0.530, content damage −0.275 / −0.308; fitting helps on retrieval only. | `airs_calibration_findings.md`; Figs 4.3, 4.4 |
 | RQ5 | Ranking transfers across 4 models, **inverts across tasks**. | `cross_model_findings.md` |
 | RQ6 | Two faults **never compound — they saturate**. | `interaction_findings.md`; Fig 4.6 |
 
