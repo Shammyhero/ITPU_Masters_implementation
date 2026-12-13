@@ -59,7 +59,7 @@ export default function Evidence() {
         <p>
           <b>AIST</b> — Agentic Infrastructure Stress Test. Companion to{" "}
           <em>
-            An Experimental Study of the Effect of Selected Data Infrastructure
+            The Methods for Assessing the Effect of Selected Data Infrastructure
             Faults on Silent Failures in Agentic AI Systems
           </em>
           , Shamsiddin Khamidov, IT Park University, 2026.
