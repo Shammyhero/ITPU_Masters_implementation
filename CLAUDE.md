@@ -45,6 +45,7 @@ python -m airsbench.livecase.record --minutes 180   # A11: record a live GBFS fe
 python -m airsbench.livecase.run --dry-run          # A11: questions over the recording (then --max-cost)
 python -m airsbench.analysis.livecase --figure docs/figures/fig4_11_livecase.png   # $0
 python -m airsbench.analysis.airs_baselines   # AIRS vs equal weights / record age / content damage; live sign test, $0
+python -m airsbench.analysis.model_comparison --json docs/figures/model_comparison.json   # 4 models side by side (defence slide), $0
 python -m airsbench.dataprep.check_sensitivity --n 400   # free, no API calls
 ```
 

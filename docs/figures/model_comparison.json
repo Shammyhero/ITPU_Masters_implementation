@@ -1,0 +1,215 @@
+{
+  "slice": "streaming pipeline, severe faults, each model against its own fault-free baseline; retrieval on answerable decisions only",
+  "decisions": 8513,
+  "models": [
+    "gpt-4o-mini",
+    "claude-haiku-4-5",
+    "ollama/llama3.1:8b",
+    "ollama/qwen2.5:14b-instruct"
+  ],
+  "baseline_accuracy": {
+    "gpt-4o-mini": {
+      "retrieval": {
+        "accuracy": 0.8854,
+        "n": 314,
+        "floored": false
+      },
+      "classification": {
+        "accuracy": 0.8781,
+        "n": 320,
+        "floored": false
+      }
+    },
+    "claude-haiku-4-5": {
+      "retrieval": {
+        "accuracy": 0.8454,
+        "n": 97,
+        "floored": false
+      },
+      "classification": {
+        "accuracy": 0.9,
+        "n": 100,
+        "floored": false
+      }
+    },
+    "ollama/llama3.1:8b": {
+      "retrieval": {
+        "accuracy": 0.7629,
+        "n": 97,
+        "floored": false
+      },
+      "classification": {
+        "accuracy": 0.46,
+        "n": 100,
+        "floored": true
+      }
+    },
+    "ollama/qwen2.5:14b-instruct": {
+      "retrieval": {
+        "accuracy": 0.866,
+        "n": 97,
+        "floored": false
+      },
+      "classification": {
+        "accuracy": 0.51,
+        "n": 100,
+        "floored": true
+      }
+    }
+  },
+  "silent_failure_odds_ratio": {
+    "retrieval": {
+      "gpt-4o-mini": {
+        "freshness": 0.8927,
+        "latency": 0.9663,
+        "schema_drift": 3.7498,
+        "semantic_stripping": 2.9112
+      },
+      "claude-haiku-4-5": {
+        "freshness": 0.8762,
+        "latency": 0.9946,
+        "schema_drift": 4.7484,
+        "semantic_stripping": 3.7481
+      },
+      "ollama/llama3.1:8b": {
+        "freshness": 1.1052,
+        "latency": 1.264,
+        "schema_drift": 2.1449,
+        "semantic_stripping": 2.9335
+      },
+      "ollama/qwen2.5:14b-instruct": {
+        "freshness": 1.3277,
+        "latency": 1.3645,
+        "schema_drift": 2.5385,
+        "semantic_stripping": 3.6998
+      }
+    },
+    "classification": {
+      "gpt-4o-mini": {
+        "freshness": 1.9807,
+        "latency": 1.0,
+        "schema_drift": 1.5616,
+        "semantic_stripping": 1.4302
+      },
+      "claude-haiku-4-5": {
+        "freshness": 2.2725,
+        "latency": 1.0683,
+        "schema_drift": 1.3492,
+        "semantic_stripping": 0.7995
+      }
+    }
+  },
+  "ranking": {
+    "gpt-4o-mini | retrieval": {
+      "schema_drift": 1,
+      "semantic_stripping": 2,
+      "latency": 3,
+      "freshness": 4
+    },
+    "claude-haiku-4-5 | retrieval": {
+      "schema_drift": 1,
+      "semantic_stripping": 2,
+      "latency": 3,
+      "freshness": 4
+    },
+    "ollama/llama3.1:8b | retrieval": {
+      "semantic_stripping": 1,
+      "schema_drift": 2,
+      "latency": 3,
+      "freshness": 4
+    },
+    "ollama/qwen2.5:14b-instruct | retrieval": {
+      "semantic_stripping": 1,
+      "schema_drift": 2,
+      "latency": 3,
+      "freshness": 4
+    },
+    "gpt-4o-mini | classification": {
+      "freshness": 1,
+      "schema_drift": 2,
+      "semantic_stripping": 3,
+      "latency": 4
+    },
+    "claude-haiku-4-5 | classification": {
+      "freshness": 1,
+      "schema_drift": 2,
+      "latency": 3,
+      "semantic_stripping": 4
+    }
+  },
+  "damaging_faults": {
+    "retrieval": {
+      "gpt-4o-mini": [
+        "schema_drift",
+        "semantic_stripping"
+      ],
+      "claude-haiku-4-5": [
+        "schema_drift",
+        "semantic_stripping"
+      ],
+      "ollama/llama3.1:8b": [
+        "schema_drift",
+        "semantic_stripping"
+      ],
+      "ollama/qwen2.5:14b-instruct": [
+        "schema_drift",
+        "semantic_stripping"
+      ]
+    },
+    "classification": {
+      "gpt-4o-mini": [
+        "freshness",
+        "schema_drift"
+      ],
+      "claude-haiku-4-5": [
+        "freshness"
+      ]
+    }
+  },
+  "damaging_threshold": 1.5,
+  "kendall_pairs": [
+    {
+      "task": "retrieval",
+      "a": "gpt-4o-mini",
+      "b": "claude-haiku-4-5",
+      "tau": 1.0
+    },
+    {
+      "task": "retrieval",
+      "a": "gpt-4o-mini",
+      "b": "ollama/llama3.1:8b",
+      "tau": 0.6667
+    },
+    {
+      "task": "retrieval",
+      "a": "gpt-4o-mini",
+      "b": "ollama/qwen2.5:14b-instruct",
+      "tau": 0.6667
+    },
+    {
+      "task": "retrieval",
+      "a": "claude-haiku-4-5",
+      "b": "ollama/llama3.1:8b",
+      "tau": 0.6667
+    },
+    {
+      "task": "retrieval",
+      "a": "claude-haiku-4-5",
+      "b": "ollama/qwen2.5:14b-instruct",
+      "tau": 0.6667
+    },
+    {
+      "task": "retrieval",
+      "a": "ollama/llama3.1:8b",
+      "b": "ollama/qwen2.5:14b-instruct",
+      "tau": 1.0
+    },
+    {
+      "task": "classification",
+      "a": "gpt-4o-mini",
+      "b": "claude-haiku-4-5",
+      "tau": 0.6667
+    }
+  ],
+  "mean_kendall_tau": 0.7619
+}
