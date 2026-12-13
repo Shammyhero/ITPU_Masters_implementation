@@ -1,6 +1,6 @@
 # AIRS-Bench
 
-Master's thesis implementation — *An Experimental Study of the Effect of Selected Data
+Master's thesis implementation — *The Methods for Assessing the Effect of Selected Data
 Infrastructure Faults on Silent Failures in Agentic AI Systems*. Shamsiddin Khamidov,
 M.Sc. Software Engineering (Data Engineering & AI), IT Park University, 2026.
 

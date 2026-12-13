@@ -23,6 +23,10 @@ Everything here is implemented and testable with the code as it stands.
 > **An Experimental Study of the Effect of Selected Data Infrastructure Faults
 > on Silent Failures in Agentic AI Systems**
 
+*Superseded in Nov 2026 by the final title in the university order: "The Methods for
+Assessing the Effect of Selected Data Infrastructure Faults on Silent Failures in Agentic
+AI Systems". The record below is kept as written.*
+
 Why this wording. The supervisor asked that the title state a *relation* between the
 faults and the failures, not two subjects side by side. "The effect of … on …" does
 that, and the design supports it: the faults are injected deliberately, with the agent,

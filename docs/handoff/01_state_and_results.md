@@ -21,9 +21,10 @@ change they describe (author's standing instruction, 14 Sep).
 ## 1. The project in one paragraph
 
 Master's thesis (Shamsiddin Khamidov, IT Park University, M.Sc. Software
-Engineering). **"An Experimental Study of the Effect of Selected Data Infrastructure
-Faults on Silent Failures in Agentic AI Systems"** (adopted 22 Sep on the supervisor's
-advice; it replaces "Detectability Determines Danger…"). A benchmark injects four data faults
+Engineering). **"The Methods for Assessing the Effect of Selected Data Infrastructure
+Faults on Silent Failures in Agentic AI Systems"** (the final title in the university
+order, Nov 2026; it refines "An Experimental Study of the Effect of…", adopted 22 Sep on
+the supervisor's advice, which replaced "Detectability Determines Danger…"). A benchmark injects four data faults
 (freshness, latency, schema drift, semantic stripping) into records served to an
 LLM agent (retrieval over an e-commerce catalog; classification of flight delays),
 measures *silent failure* (committed, parseable, wrong), and builds **AIRS** — a
