@@ -1,213 +1,173 @@
-# AIRS-Bench
+# AIRS-Bench: silent failures in AI agents caused by bad data
 
-Master's thesis implementation — *The Methods for Assessing the Effect of Selected Data
-Infrastructure Faults on Silent Failures in Agentic AI Systems*. Shamsiddin Khamidov,
-M.Sc. Software Engineering (Data Engineering & AI), IT Park University, 2026.
+Code, data and tools for the master's thesis
+**"The Methods for Assessing the Effect of Selected Data Infrastructure Faults on Silent
+Failures in Agentic AI Systems"**, Shamsiddin Khamidov, M.Sc. Software Engineering
+(Data Software Engineering and AI), IT Park University with EPAM School of Digital
+Engineering. Defended on 14 December 2026.
 
-**The claim under study:** agentic AI systems fail in production because of the
-data infrastructure feeding them, not the model. This repository measures that
-claim. The agent is the *measurement instrument*; the infrastructure is the
-subject. Model, prompt, temperature, dataset, scoring and hardware are held
-constant — only infrastructure conditions vary.
+## The problem
 
-**Status:** six research questions answered. 302 benchmark runs, 24 270 agent
-decisions, 4 models, $5.15 of API spend, 779 tests green. Current work follows
-the week-by-week plan in [`docs/plan.md`](docs/plan.md).
+An AI agent can give an answer that is well formatted, confident, and wrong, and nothing
+in the output tells you. This thesis calls that a **silent failure**. Very often the
+model is not the cause: the data it was handed was out of date, arrived late, changed
+shape on the way, or lost the context that explains what its fields mean.
 
----
+This project measures how much each of those data faults causes silent failures, and
+ships a tool, **`airs`**, that checks the data *before* it reaches the model.
+
+## How it was studied
+
+The agent is treated as a **measuring instrument, not the subject**. The model, prompt,
+temperature, questions and scoring stay fixed; only the data pipeline changes. Every
+fault condition sees exactly the same questions at the same moments (a paired design),
+so any difference in the answers comes from the data.
+
+| Fault injected | What it means |
+|---|---|
+| **Freshness** | the agent reads an older copy of the data |
+| **Latency** | the data is correct but arrives late |
+| **Schema drift** | fields are renamed, retyped or dropped on the way |
+| **Semantic stripping** | the context that explains what fields mean is removed |
+
+Two tasks: **retrieval** (find the right product in a 20,000-item Amazon catalog that
+changes while the agent reads it, from the Amazon Shopping Queries dataset) and
+**classification** (predict whether a US flight is delayed, 30,000 flights from
+BTS, January to March 2024). In total: **327 runs, about 27,600 agent decisions,
+4 models** (gpt-4o-mini, Claude Haiku 4.5, Llama 3.1 8B, Qwen 2.5 14B), for $6.20 of
+API spend. A live case study then replayed a real public feed: 1,517 Vélib' bike
+stations in Paris recorded for 3 hours, with two real caches in front of it.
 
 ## What was found
 
-| | Finding |
+![Freshness lowers accuracy without impairing the agent; drift and stripping impair it](docs/figures/fig4_2_flip_partition.png)
+
+1. **Stale data moves the answer; damaged data breaks the reasoning.** Severe schema
+   drift cost about 16 accuracy points and semantic stripping about 12. Stale data cost
+   7.5 points, but on questions whose correct answer had not changed, only 0.3: the
+   agent reasoned fine, the world had moved on. Late but correct data cost nothing.
+2. **The same two faults hurt every model.** Schema drift and semantic stripping raise
+   the odds of a silent failure by 2 to almost 5 times on all four models, and the
+   ranking of faults agrees across models (Kendall τ = 0.762).
+3. **The agent does not notice.** On retrieval, its own confidence separates right from
+   wrong answers no better than a coin flip (AUC 0.501). Offered a chance to re-read the data, it
+   took it 0 times in 1,800. Protection has to sit outside the model.
+4. **The pipeline can be scored before any agent runs.** AIRS rates delivered records
+   from 0 to 100 using telemetry only, and beats the agent's own confidence on retrieval
+   (0.580 vs 0.501), though not on classification, so it should be calibrated per source.
+5. **Re-read before you refuse.** On 443 stale questions, refusing stale batches stopped
+   57 silent failures but threw away 374 correct answers; re-reading the stale records
+   stopped 43, lost 7 and gained 42.
+6. **It holds on a live feed.** On the Vélib' feed the 15-minute cache changed the right
+   answer on 11.0% of questions against 5.7% for the 5-minute cache. Every question that
+   failed silently on only one of the two caches failed on the slower one (7 to 0), and
+   the verifier traced 17 of the 19 silent failures to the pipeline or the model.
+
+The honest limit: about three quarters of silent failures happen even on fault-free
+data. A data gate can remove the share the pipeline causes, not the rest.
+
+**The takeaway: keep the data right before it reaches the model. Check it early,
+re-read what is stale, stop what is damaged.**
+
+## The tool: `airs`
+
+None of these commands needs an API key. `probe`, `gate` and `sources` never call a model.
+
+```bash
+git clone https://github.com/Shammyhero/airs-bench.git
+cd airs-bench
+python3 -m venv .venv && source .venv/bin/activate
+pip install .
+```
+
+**Score a batch** of records as your pipeline delivers them, against the same records
+at the source:
+
+```bash
+airs probe --records examples/probe/degraded.jsonl \
+           --source  examples/probe/source.jsonl --task retrieval
+```
+
+```
+  dimension           score   weight   evidence
+  freshness            15.4    12.9%   mean age 6.50s over 60 of 60 records
+  latency              27.8     0.0%   mean 1800ms over 60 of 60 records
+  consistency          23.2    70.2%   60 of 60 records matched by id
+  semantic             20.4    16.9%   context present on 36 of 60 records
+
+  AIRS 21.7/100   AT RISK   (expect elevated silent failure on this pipeline)
+```
+
+**Gate a batch** against a declared policy. Exit code 1 means refused, so it drops
+straight into a CI job or a pipeline step:
+
+```bash
+airs gate --records examples/probe/degraded.jsonl \
+          --source  examples/probe/source.jsonl --policy examples/gate/retrieval.json
+#  ✗ min_dimension.consistency: consistency is 23.2, floor is 90
+#  REFUSED — the agent was not asked.
+```
+
+**Use it from Python**, in front of your own agent:
+
+```python
+from pathlib import Path
+from airsbench.gate import Controller, Policy
+from airsbench.probe import DEFAULT_WEIGHTS, load_records, load_weights, score
+
+delivered = load_records(Path("examples/probe/degraded.jsonl"))  # what the agent would read
+upstream = load_records(Path("examples/probe/source.jsonl"))     # the same records at the source
+
+report = score(delivered, upstream, task="retrieval")
+print(f"AIRS {report['airs']:.1f}/100  {report['band']}")
+
+weights, _ = load_weights(DEFAULT_WEIGHTS, "retrieval")
+gate = Controller(Policy.load("examples/gate/retrieval.json"), weights)
+verdict = gate.evaluate(delivered, upstream)
+if verdict.admitted:
+    ...  # now call the agent
+else:
+    for v in verdict.violations:
+        print("refused:", v.detail)
+```
+
+**More commands:**
+
+| Command | What it does |
 |---|---|
-| **RQ1** | Degradation **is** monotone in data age; threshold at 5.05 s on both tasks. But retrieval decomposes into *exposure* × *conditional rate* — see below. |
-| **RQ2** | Rank faults by **residual** impairment, not raw accuracy: schema drift (−0.173) > semantic stripping (−0.128) > freshness (−0.003) ≈ latency (0). |
-| **RQ3** | Silent failure is driven by schema drift and semantic stripping on retrieval, freshness on classification. Abstention is driven by semantic stripping **and nothing else** (OR 51.9). |
-| **RQ4** | AIRS ranks held-out pipelines at ρ ≈ −0.8 from telemetry alone, and beats the agent's own confidence exactly where that confidence is worthless. |
-| **RQ5** | The ranking transfers **across models** but **inverts across tasks**. One pooled weighting would describe neither. |
-| **RQ6** | Two faults together **never compound — they saturate.** 5 of 8 pairs are sub-additive, none super-additive, so AIRS's linear composite errs in the safe direction on multi-fault pipelines. |
+| `airs serve` | local web console and API on 127.0.0.1:8000 (from a clone, run `make web` first; needs Node) |
+| `airs sources` | declared read-only sources: JSONL, CSV, Parquet, SQLite, DuckDB, HTTP, plus bundled demo sources |
+| `airs analyst ask` | ask a question, re-check the answer against the source of truth, and label every wrong answer: *answer key moved*, *corrupted in transit*, or *agent impairment* |
+| `airs manifest` | record what a source's fields mean; semantic readiness stays `UNMEASURED` until a person reviews it |
 
-Three results are worth stating on their own.
+`airs analyst` uses a local model through Ollama for free, or a hosted model
+(OpenAI, Anthropic, Gemini) with a spend cap checked before every call. A dimension the
+tool cannot measure is reported as `UNMEASURED`, never as 100. More examples:
+[`examples/probe/`](examples/probe/) and [`examples/gate/`](examples/gate/).
 
-**The agent's confidence about its own silent failures is a coin flip.**
-AUC 0.501 on the retrieval task. When the agent is about to give a confident
-wrong answer, its self-reported confidence carries no information. That is the
-strongest single argument for scoring the pipeline instead of asking the model.
+`airs` is not on PyPI yet; install it from this repository as shown above.
 
-**Stale data does not impair the agent — it moves the answer key.** Separating
-"the agent reasoned worse" from "the correct answer changed while it read"
-leaves a residual impairment of −0.003. Established three independent ways
-(flip partition, decision-level OR 1.00 / p = 0.998, and a null on all four
-models). This implies that studies reporting "staleness degrades agents by X%"
-may be measuring an artifact of the measurement, not an effect on the agent.
+## Reproducing the results
 
-**Enforcement works, and costs more than expected.** ~75% of silent failure is
-agent-intrinsic — a fault-free pipeline still produces 14.2% confidently wrong
-answers against a 19.6% overall rate — so no data gate can reach it. Every
-worthwhile policy forfeits **7–21 correct answers per silent failure genuinely
-prevented.** A gate is a trade, not a free win.
-
-Full write-ups per question are in [`docs/`](docs/); each is reproducible from
-the committed run artifacts at zero cost.
-
----
-
-## Documents
-
-Start here if you are reviewing the research rather than the code.
-
-| Document | What it carries |
-|---|---|
-| [`docs/research_plan_original.md`](docs/research_plan_original.md) | **The research plan as submitted (May 2026)** — the origin of the project. Also as [`.docx`](docs/research_plan_original.docx). |
-| [`docs/research_questions_v2.md`](docs/research_questions_v2.md) | Current RQs, hypotheses, statistical plan. **Supersedes the plan's RQs.** |
-| [`docs/chapter3_methodology.md`](docs/chapter3_methodology.md) | Methodology as actually implemented (Chapter 3 draft) |
-| [`docs/literature_review.md`](docs/literature_review.md) | 25+ verified sources; the gap claim as it can be defended |
-| [`docs/related_work_positioning.md`](docs/related_work_positioning.md) | Differentiation against the four nearest papers |
-| [`docs/plan.md`](docs/plan.md) | **Current state** — the week-by-week plan, with progress notes |
-
-**Findings, one per research question:**
-[flip partition](docs/flip_partition_findings.md) ·
-[freshness sweep](docs/freshness_sweep_findings.md) ·
-[statistical analysis](docs/statistical_analysis_findings.md) ·
-[AIRS calibration](docs/airs_calibration_findings.md) ·
-[cross-model](docs/cross_model_findings.md) ·
-[detectability](docs/detectability_findings.md) ·
-[the gate](docs/gate_findings.md) ·
-[fault interaction](docs/interaction_findings.md) ·
-[AIRS curve sensitivity](docs/sensitivity_findings.md) ·
-[silent-failure definition](docs/silent_definition_findings.md) ·
-[query fragility](docs/fragility_findings.md) ·
-[power under clustering](docs/power_findings.md) ·
-[verifier agreement](docs/verifier_agreement_findings.md) ·
-[the refetch arm](docs/refetch_findings.md) ·
-[the live-source case study](docs/live_case_study_findings.md)
-
----
-
-## The tools this produced
-
-Meant to outlive the thesis. None of them needs an API key. `airs probe`, `airs
-gate` and `airs sources` call no model; `airs manifest propose --model` calls only
-a local one you name. `airs analyst`, and the console's Ask page, call the model you
-choose: a local one (free, records stay on the machine) or a hosted one (records go
-to that provider, spend capped before every call). They are one command,
-`airs`, from one install — `pip install .` from this repository for now; it is
-not yet on PyPI. From a clone, run `make web` first to build the web console
-into the package (Node is needed for that, once).
-
-**`airs serve`** — a local web console. Paste or drop a sample of records as
-your pipeline delivers them, and see each dimension's score beside its evidence
-and its calibrated weight, and how much of that weight the composite actually
-rests on. It listens on 127.0.0.1 only; the API behind it is at `/api/docs`.
+Every number above is derived from the run artifacts committed in
+[`results/runs/`](results/runs/). Re-running the analyses is free and needs no API key.
+Some of them read the source datasets, which are not committed (about 175 MB), so
+download those once first:
 
 ```bash
-airs serve                                             # opens http://127.0.0.1:8000
-airs serve --records delivered.jsonl --source upstream.jsonl
+make setup        # virtual environment + development install
+make test         # 977 tests
+.venv/bin/pip install -e ".[data]"
+make data-ecommerce data-airline   # download and prepare the datasets
+make figures      # regenerate every figure into docs/figures/
+python -m airsbench.analysis.flip_partition          # result 1
+python -m airsbench.analysis.model_comparison        # result 2
+python -m airsbench.analysis.airs_calibration        # result 4
+python -m airsbench.gate.replay --task retrieval --refetch   # result 5
+python -m airsbench.analysis.livecase                # result 6
 ```
 
-**`airs probe`** — score a pipeline's readiness *before* deploying an agent on
-it. Reads a sample of records as your pipeline delivers them and applies the
-weights calibrated in RQ4. A dimension it cannot measure is reported as
-`UNMEASURED`, never as 100 — scoring an absent measurement as healthy is the
-failure mode that would make the tool dangerous.
-
-```bash
-airs probe --records delivered.jsonl --source upstream.jsonl --task retrieval
-airs probe --records delivered.jsonl --freshness-target 60   # a source that changes by the minute
-```
-
-Freshness scores 100 up to a **target age**, then falls as `target / age`. The calibrated
-target is one second — the benchmark's timescale. A source that changes over minutes
-should declare its own (`--freshness-target`, `freshness_target_s:` in `sources.yaml`,
-`freshness_target_s` in the API), and every output that uses another target says so,
-because the weights were fitted at one second. The live case study shows why this is
-necessary, and that on its own it is not sufficient
-([`docs/live_case_study_findings.md`](docs/live_case_study_findings.md) §5a).
-
-**`airs gate`** — refuse a batch that violates a declared data contract, before
-the agent is ever asked. Exit 1 means refused, and the refusal names the rule
-and the observed value, because a refusal nobody can act on is just a slower
-failure.
-
-```bash
-airs gate --records delivered.jsonl --policy examples/gate/retrieval.json
-```
-
-**`airs sources`** — the data sources the Analyst will answer from: a bundled demo
-slice of the study's own catalog, served exactly the way the benchmark served it
-(`demo-healthy`, `demo-stale`, `demo-drift`, `demo-stripped`), plus your own sources
-declared in a `sources.yaml`:
-
-| type | reads | notes |
-|---|---|---|
-| `files` | JSONL, CSV, Parquet (`airs-bench[parquet]`) | a snapshot, read once |
-| `sqlite` | a table in a SQLite file | read afresh each question; `history: true` for a table of snapshots |
-| `duckdb` | a table in a DuckDB file (`airs-bench[duckdb]`) | as `sqlite` |
-| `http` | a JSON document from a declared URL | read afresh; headers only from environment variables |
-
-A pair can mix them — a SQLite cache delivered, a live HTTP feed upstream. A source
-is four methods (`name`, `describe`, `sample`, `fetch`, in `sources/base.py`), so an
-adapter is small; **Postgres and warehouses (Snowflake, BigQuery, Databricks) are not
-supported**, and nothing untested is claimed. Sources are declared, never requested
-over HTTP, read-only (SQLite `mode=ro`, DuckDB `read_only`), only a table name is
-accepted — never SQL — and credentials never go in the file or a URL.
-
-```bash
-airs sources sample demo-stale --seed 7
-airs sources --sources sources.yaml list
-```
-
-**`airs analyst`** — ask a question of a source and find out whether the answer was
-right, and if not, whose fault it was. The answer is re-computed against the system of
-record as of the moment it was given, and every wrong one gets a label:
-*answer key moved* (the pipeline served values that have since changed), *corrupted in
-transit* (fields the answer needs changed on the way), *agent impairment* (the records
-arrived intact and the model still got it wrong), or *both*. Answers come from a local
-model in your Ollama, or from `literal` — the question executed over the delivered
-records at face value. A hosted model — `openai/<model>`, `anthropic/<model>` or
-`gemini/<model>`, key from your environment — sends the records to that provider and
-says so; every call passes a spend cap first, `--estimate` prices a run without calling
-anything, and a model with no known price is refused rather than treated as free.
-
-**`airs manifest`** — say what a source's fields mean. Semantic readiness is
-`UNMEASURED` until a person has reviewed a manifest for the source, because a tool that
-has not been told whether `price` includes tax has not measured anything. `propose`
-drafts one offline (or with a local model), `review` walks it field by field and stamps
-it with a fingerprint of the source's schema — rename or retype a column and the
-manifest goes stale until someone looks again.
-
-```bash
-airs manifest --sources sources.yaml propose exports --out manifest.yaml
-airs manifest --sources sources.yaml review manifest.yaml --source exports
-airs manifest show demo-healthy
-```
-
-```bash
-airs analyst ask demo-stale --questions 5
-airs analyst ask demo-drift --answerer ollama/llama3.1:8b
-```
-
-`airs probe` and `python -m airsbench.probe` are the same program with the same
-exit codes. Timestamps may be epoch seconds or ISO-8601 with a timezone.
-Worked examples: [`examples/probe/`](examples/probe/) · [`examples/gate/`](examples/gate/)
-
----
-
-## Reproducing
-
-```bash
-make setup          # venv + dev install
-make test           # full test suite, including injector verification
-make lint
-make grid           # inspect the factorial — no execution, no cost
-make ci             # clean-venv install from pyproject.toml + lint + tests
-make figures        # regenerate the Chapter 4 figures into docs/figures/
-make web            # build the web console into the package (needs Node)
-make dist-check     # build the wheel, install it clean, run the installed tools
-```
-
-To reproduce with **the exact package versions that produced the published
-results**, install from the lockfile instead (Python 3.13):
+To use the exact package versions behind the published results (Python 3.13):
 
 ```bash
 python3.13 -m venv .venv
@@ -215,99 +175,77 @@ python3.13 -m venv .venv
 .venv/bin/pip install -e . --no-deps
 ```
 
-`requirements-lock.txt` is verified by installing it into a clean environment
-and running the full suite; `make lock` regenerates it.
-
-Every analysis below reads the committed run artifacts in `results/runs/` and
-costs **nothing** — no API key required:
-
-```bash
-python -m airsbench.analysis.flip_partition
-python -m airsbench.analysis.airs_calibration
-python -m airsbench.analysis.airs_baselines                   # AIRS vs simple baselines + live sign test
-python -m airsbench.gate.replay --task retrieval --sweep dimension
-python -m airsbench.gate.replay --task retrieval --attribution
-python -m airsbench.gate.replay --task retrieval --refetch     # refuse vs re-read
-python -m airsbench.analysis.refetch                          # the refetch arm, Fig 4.9
-python -m airsbench.analysis.livecase                         # the live case study, Fig 4.11
-```
-
-Re-running the experiments themselves does cost money. Every paid command takes
-`--max-cost`, and **`--dry-run` first is mandatory** — the guard refuses to
-start above the ceiling and aborts mid-run if spend exceeds it.
+Re-running the experiments themselves calls paid models. Every paid command takes
+`--max-cost` and should be run with `--dry-run` first to see the estimate:
 
 ```bash
 python -m airsbench.runner.run --main --n-queries 80 --dry-run
 ```
 
-Datasets are not committed (ESCI ≈ 100 MB, BTS ≈ 75 MB):
-
-```bash
-.venv/bin/pip install -e ".[data]"
-make data-ecommerce && make data-airline
-```
-
----
-
-## Layout
+## Repository map
 
 ```
-src/agentic_faults/      four record-level fault injectors + verification (stdlib only)
-src/airsbench/airs/      AIRS operational definitions, calculator, calibrated weights
-src/airsbench/agents/    LLM client, prompts, retrieval + classification agents
-src/airsbench/pipelines/ catalog time machine + record builders (loader.py)
-src/airsbench/gate/      admission control: Policy, Controller, offline policy replay
-src/airsbench/server/    `airs serve`: the local API, and the data baked for it
-src/airsbench/sources/   declared, read-only data sources (demo slice, files, SQLite, DuckDB, HTTP, inline) and the manifest
-src/airsbench/analyst/   the Analyst: checkable question plans, the verifier, answerers
-src/airsbench/runner/    grid, staged execution, scoring, benchmark_runs schema
-src/airsbench/analysis/  one module per research question — all free to re-run
-src/airsbench/dataprep/  dataset preparation + free sensitivity check
-demo/                    the web console's source (Next.js, static export, pre-baked evidence)
-docs/                    research plan, methodology, literature, findings
-infra_unused/            original Kafka/Airflow/Postgres stack — quarantined, used by no result
-results/runs/            302 run artifacts — the evidence behind every number
-results/discarded/       runs from superseded designs — evidence, not data
+src/agentic_faults/      the four fault injectors and their verification (standard library only)
+src/airsbench/airs/      AIRS: dimension definitions, calculator, calibrated weights
+src/airsbench/agents/    the LLM client, prompts, retrieval and classification agents
+src/airsbench/pipelines/ the catalog "time machine" that serves historical values
+src/airsbench/runner/    the experiment grid, execution, scoring, cost guard
+src/airsbench/analysis/  one module per research question, all free to re-run
+src/airsbench/gate/      admission control and offline policy replay
+src/airsbench/analyst/   the Analyst: answers, verifier, failure attribution, spend caps
+src/airsbench/sources/   declared data sources and the semantic manifest
+src/airsbench/server/    the `airs serve` API
+src/airsbench/livecase/  the live Vélib' case study (recorder and replay)
+demo/                    web console source (Next.js)
+docs/                    methodology, literature review, findings, figures
+examples/                sample records and policies for `airs probe` and `airs gate`
+results/runs/            327 run artifacts: the evidence behind every number
+results/livecase/        the recorded live feed
+tests/                   977 tests, including the design invariants
+infra_unused/            the original Kafka/Airflow/Postgres stack, used by no result
 ```
 
-## Methodological commitments
+## Further reading
 
-- **The agent is the instrument, not the subject.** The prompt never mentions
-  faults or hints that data may be degraded.
-- **Paired design.** Query sampling derives from `(task, replication)` only, so
-  every condition within a replication sees identical inputs at identical
-  simulated timestamps. The fault realization is the treatment and varies.
-- **Ground truth is the true world state at query time**, never what the agent
-  was served. That asymmetry is the experiment.
-- **Unparseable output is a failure, not an error**, and is never retried —
-  refusing or emitting garbage under degraded data is the phenomenon being
-  measured.
-- **Arms are quarantined by seed block**, so any run is attributable to the arm
-  that produced it from the artifact alone.
-- Negative results reported in full. All results with 95% intervals and effect
-  sizes.
+| Document | Contents |
+|---|---|
+| [`docs/chapter3_methodology.md`](docs/chapter3_methodology.md) | the methodology as implemented |
+| [`docs/research_questions_v2.md`](docs/research_questions_v2.md) | research questions, hypotheses and statistics plan |
+| [`docs/literature_review.md`](docs/literature_review.md) | literature review and the research gap |
+| [`docs/related_work_positioning.md`](docs/related_work_positioning.md) | how this differs from the nearest papers |
+| [`CLAUDE.md`](CLAUDE.md) | the design invariants, each pinned by a test |
 
-The full set of invariants — the ones whose violation would silently corrupt
-results while leaving tests green — is in [`CLAUDE.md`](CLAUDE.md). Each is
-pinned by a test.
+Findings, one document each:
+[flip partition](docs/flip_partition_findings.md) ·
+[freshness sweep](docs/freshness_sweep_findings.md) ·
+[statistical analysis](docs/statistical_analysis_findings.md) ·
+[cross-model](docs/cross_model_findings.md) ·
+[AIRS calibration](docs/airs_calibration_findings.md) ·
+[detectability](docs/detectability_findings.md) ·
+[the gate](docs/gate_findings.md) ·
+[re-read vs refuse](docs/refetch_findings.md) ·
+[fault interaction](docs/interaction_findings.md) ·
+[live case study](docs/live_case_study_findings.md) ·
+[curve sensitivity](docs/sensitivity_findings.md) ·
+[silent-failure definition](docs/silent_definition_findings.md) ·
+[query fragility](docs/fragility_findings.md) ·
+[statistical power](docs/power_findings.md) ·
+[verifier agreement](docs/verifier_agreement_findings.md)
 
-## Status
+## Citation
 
-All six research questions are answered and every arm is complete. The
-fault-interaction arm (RQ6) finished on 2026-09-10: faults saturate rather than
-compound — see [`docs/interaction_findings.md`](docs/interaction_findings.md).
+```bibtex
+@mastersthesis{khamidov2026airs,
+  author = {Khamidov, Shamsiddin},
+  title  = {The Methods for Assessing the Effect of Selected Data Infrastructure Faults
+            on Silent Failures in Agentic AI Systems},
+  school = {IT Park University},
+  year   = {2026},
+  url    = {https://github.com/Shammyhero/airs-bench}
+}
+```
 
-The AIRS scoring curves have been tested for sensitivity to their undocumented
-constants: the rankings largely survive, the magnitudes do not —
-[`docs/sensitivity_findings.md`](docs/sensitivity_findings.md).
+## License
 
-Remaining work, week by week, is in [`docs/plan.md`](docs/plan.md). **The Analyst**
-([`docs/analyst_brief.md`](docs/analyst_brief.md)) — live, gated question answering
-over your own declared data sources, where every answer is re-checked against the
-system of record and each wrong one is attributed to the pipeline or the model — is
-built, and so are the last experiment, the refetch arm
-([`docs/refetch_findings.md`](docs/refetch_findings.md)), and a live-source case study on
-a real public feed ([`docs/live_case_study_findings.md`](docs/live_case_study_findings.md)).
-What remains is the thesis document.
-
-License: [MIT](LICENSE)
+[MIT](LICENSE). The live case study recording in `results/livecase/` comes from Vélib'
+Métropole open data under the Licence Ouverte (see its README).

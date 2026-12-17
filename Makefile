@@ -103,7 +103,7 @@ dist-check:
 	@echo "wheel verification passed"
 
 # Regenerate every figure the thesis uses. Chapter 4 is written against these,
-# so they are built as each analysis lands rather than at the end (docs/plan.md).
+# so they are built as each analysis lands rather than at the end.
 figures:
 	@mkdir -p docs/figures
 	@.venv/bin/python -m airsbench.analysis.curve_sensitivity \

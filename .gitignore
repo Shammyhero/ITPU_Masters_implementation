@@ -29,3 +29,12 @@ presentation/*.pdf
 build/
 # The web console, built into the package by `make web` and shipped in the wheel
 src/airsbench/web/
+
+# Internal working notes: kept on the author's machine, not published
+REVIEW.md
+docs/handoff/
+docs/plan.md
+docs/campaign_status.md
+presentation/
+notebooks/
+.claude/

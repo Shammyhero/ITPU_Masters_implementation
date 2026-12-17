@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite the thesis."
+title: "AIRS-Bench: silent failures in AI agents caused by bad data"
+type: software
+authors:
+  - family-names: Khamidov
+    given-names: Shamsiddin
+license: MIT
+repository-code: "https://github.com/Shammyhero/airs-bench"
+preferred-citation:
+  type: thesis
+  thesis-type: "Master's thesis"
+  title: "The Methods for Assessing the Effect of Selected Data Infrastructure Faults on Silent Failures in Agentic AI Systems"
+  authors:
+    - family-names: Khamidov
+      given-names: Shamsiddin
+  institution:
+    name: "IT Park University"
+  year: 2026

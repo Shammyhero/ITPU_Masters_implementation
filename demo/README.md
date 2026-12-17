@@ -60,8 +60,7 @@ regenerates the query and its timestamp, and the catalog time machine replays
 the update stream to recover both the served and the true state. The page must
 open years from now, from a file server, without the artifacts or a Python
 environment, and archive alongside the Zenodo DOI. Some panels are still
-hand-typed constants rather than generated; replacing them is scheduled in W5
-(`docs/plan.md`).
+hand-typed constants rather than generated; generating them is future work.
 
 ## What this replaces
 

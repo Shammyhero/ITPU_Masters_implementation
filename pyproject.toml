@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "airs-bench"
 version = "0.1.0"
-description = "Benchmark and measurement framework for the data infrastructure gap in agentic AI systems (AIRS / AIST)"
+description = "Measure and prevent silent failures in AI agents caused by data infrastructure faults"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -55,6 +55,9 @@ ci = [
     "langchain-openai>=0.1",
     "langchain-anthropic>=0.1",
 ]
+
+[project.urls]
+Repository = "https://github.com/Shammyhero/airs-bench"
 
 [project.scripts]
 airs = "airsbench.cli:main"
